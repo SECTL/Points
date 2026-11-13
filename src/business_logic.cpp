@@ -39,6 +39,9 @@ const std::vector<points::StudentData>& core::StudentBusiness::all(){
     if(is_dirty_) rebuild_cache();
     return cache_;
 };
+
+std::optional<StudentData> find(std::uint32_t id){ return get_storage().students(id); }
+
 Result core::StudentBusiness::modify(const points::StudentData& student){ // 不允许修改积分
     auto student_id = student.id;
     auto student_opt = business().students().find(student_id);
@@ -65,8 +68,8 @@ std::vector<points::StudentData> core::StudentBusiness::get_ranking(){
     return ranking_cache_;
 }
 Result core::StudentBusiness::apply_rule(
-    const std::vector<uint32_t>& student_ids, 
-    const uint32_t& rule_id)
+    const std::vector<std::uint32_t>& student_ids, 
+    const std::uint32_t& rule_id)
     {
     auto rule_opt = business().rules().find(rule_id);
     if(!rule_opt.has_value()) return {false, "规则不存在"};
@@ -95,7 +98,7 @@ Result core::StudentBusiness::apply_rule(
     }
     return {false, "规则应用失败，不存在的学生ID：" + students_not_found + "，更新失败的学生ID：" + students_failed};
 }
-Result core::StudentBusiness::redeem_gift(const std::vector<uint32_t>& student_ids, const uint32_t& gift_id){
+Result core::StudentBusiness::redeem_gift(const std::vector<std::uint32_t>& student_ids, const std::uint32_t& gift_id){
     auto gift_opt = business().gifts().find(gift_id);
     if(!gift_opt.has_value()) return {false, "礼品不存在"};
     auto& gift = gift_opt.value();
@@ -136,6 +139,9 @@ const std::vector<points::RuleData>& core::RuleBusiness::all(){
     if(is_dirty_) rebuild_cache();
     return cache_;
 }
+
+std::optional<RuleData> find(std::uint32_t id){ return get_storage().rules(id); }
+
 Result core::RuleBusiness::modify(const points::RuleData& rule){
     auto rule_id = rule.id;
     auto rule_opt = get_storage().rules().find(rule_id);
@@ -161,6 +167,7 @@ const std::vector<points::GiftData>& core::GiftBusiness::all(){
     if(is_dirty) rebuild_cache();
     return cache_;
 }
+std::optional<GiftData> find(std::uint32_t id){ return get_storage().gifts(id); }
 Result core::GiftBusiness::modify(const points::GiftData& gift){
     auto gift_id = gift.id;
     auto gift_opt = get_storage().gifts().find(gift_id);

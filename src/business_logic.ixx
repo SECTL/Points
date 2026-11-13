@@ -22,11 +22,12 @@ export namespace core
     public:
         StudentBusiness();
         const std::vector<points::StudentData>& all();
+        std::optional<StudentData> find(std::uint32_t id);
         Result modify(const points::StudentData& student); // 不允许修改积分
         //-----
         std::vector<pthreadlocinfo::StudentData> get_ranking();
-        Result apply_rule(const std::vector<uint32_t>& student_ids, const uint32_t& rule_id);
-        Result redeem_gift(const std::vector<uint32_t>& student_ids, const uint32_t& gift_id);
+        Result apply_rule(const std::vector<std::uint32_t>& student_ids, const std::uint32_t& rule_id);
+        Result redeem_gift(const std::vector<std::uint32_t>& student_ids, const std::uint32_t& gift_id);
     };
 
     class RuleBusiness {  
@@ -36,6 +37,7 @@ export namespace core
     public:
         RuleBusiness();
         const std::vector<points::RuleData>& all();
+        std::optional<RuleData> find(std::uint32_t id);
         Result modify(const points::RuleData& rule);
     };
 
@@ -46,6 +48,7 @@ export namespace core
     public:
         GiftBusiness();
         const std::vector<points::GiftData>& all();
+        std::optional<GiftData> find(std::uint32_t id);
         Result modify(const points::GiftData& gift);
     };
     
