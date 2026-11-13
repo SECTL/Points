@@ -12,23 +12,16 @@ namespace{
     }
 }
 
-//----------------------
-    
-core::Business_Provider& business(){
-    static Business_Provider business;
-    return business;
-}
-
+// ---- class StudentBusiness ----
 void core::StudentBusiness::rebuild_cache(){
     cache_ = get_storage().students().all();
-    is_dirty_ = false;
 
     auto ranking_cache = cache_;
     std::sort(ranking_cache.begin(), ranking_cache.end(), [](const points::StudentData& a, const points::StudentData& b){
         return a.score > b.score;
     });
-    is_dirty_ = false;
     ranking_cache_ = ranking_cache;
+    is_dirty_ = false;
 }
 
 core::StudentBusiness::StudentBusiness(){
@@ -58,6 +51,7 @@ Result core::StudentBusiness::modify(const points::StudentData& student){ // 不
     bool is_success = get_storage().students().update(student_id, student);
     if(is_success){
         is_dirty_ = true;
+        core::write_to_disk();
         return {is_success, "成员信息修改成功"};
     }
     return {false, "成员信息修改失败"};
@@ -67,6 +61,7 @@ std::vector<points::StudentData> core::StudentBusiness::get_ranking(){
     if(is_dirty_) rebuild_cache();
     return ranking_cache_;
 }
+
 Result core::StudentBusiness::apply_rule(
     const std::vector<std::uint32_t>& student_ids, 
     const std::uint32_t& rule_id)
@@ -91,13 +86,16 @@ Result core::StudentBusiness::apply_rule(
     }
     if(students_not_found.empty() && students_failed.empty()){
         is_dirty_ = true;
+        core::write_to_disk();
         return {true, "规则应用成功"};
     }
     else if(!(!students_not_found.empty() && !students_failed.empty())){
         is_dirty_ = true;
+        core::write_to_disk();
     }
     return {false, "规则应用失败，不存在的学生ID：" + students_not_found + "，更新失败的学生ID：" + students_failed};
 }
+
 Result core::StudentBusiness::redeem_gift(const std::vector<std::uint32_t>& student_ids, const std::uint32_t& gift_id){
     auto gift_opt = business().gifts().find(gift_id);
     if(!gift_opt.has_value()) return {false, "礼品不存在"};
@@ -119,14 +117,18 @@ Result core::StudentBusiness::redeem_gift(const std::vector<std::uint32_t>& stud
     }
     if(students_not_found.empty() && students_failed.empty()){
         is_dirty_ = true;
+        core::write_to_disk();
         return {true, "礼品兑换成功"};
     }
     else if(!(!students_not_found.empty() && !students_failed.empty())){
         is_dirty_ = true;
+        core::write_to_disk();
     }
     return {false, "礼品兑换失败，不存在的学生ID：" + students_not_found + "，更新失败的学生ID：" + students_failed};
 } // Result redeem_gift
 
+
+// ---- class RuleBusiness ----
 void core::RuleBusiness::rebuild_cache(){
     cache_ = get_storage().rules().all();
     is_dirty_ = false;
@@ -150,11 +152,14 @@ Result core::RuleBusiness::modify(const points::RuleData& rule){
     bool is_success = get_storage().rules().update(rule_id, rule);
     if(is_success){
         is_dirty_ = true;
+        core::write_to_disk();
         return {is_success, "规则修改成功"};
     }
     return {false, "规则修改失败"};
 }
 
+
+// ---- class GiftBusiness ----
 void core::GiftBusiness::rebuild_cache(){
     cache_ = get_storage().gifts().all();
     is_dirty_ = false;
@@ -163,11 +168,14 @@ void core::GiftBusiness::rebuild_cache(){
 core::GiftBusiness::GiftBusiness(){
     rebuild_cache();
 } 
+
 const std::vector<points::GiftData>& core::GiftBusiness::all(){
     if(is_dirty) rebuild_cache();
     return cache_;
 }
+
 std::optional<GiftData> find(std::uint32_t id){ return get_storage().gifts(id); }
+
 Result core::GiftBusiness::modify(const points::GiftData& gift){
     auto gift_id = gift.id;
     auto gift_opt = get_storage().gifts().find(gift_id);
@@ -176,23 +184,31 @@ Result core::GiftBusiness::modify(const points::GiftData& gift){
     bool is_success = get_storage().gifts().update(gift_id, gift);
     if(is_success){
         is_dirty_ = true;
+        core::write_to_disk();
         return {is_success, "礼品修改成功"};
     }
     return {false, "礼品修改失败"};
+}
+//---- endof class GiftBusiness ----
+    
+core::Business_Provider& business(){
+    static Business_Provider business;
+    return business;
 }
 
 void core::init(){
     get_storage();
     business();
+    // Updater updater;
     // get_config();
     // if business().students.renew_old_score();
-    // if (get_config().auto_check_update_) {
-    //     bool is_old = updater().check_update;
-    //     if (auto_update && get_config().auto_update_) updater().update;
+    // if (get_config().auto_check_update_) {  // bool
+    //     bool is_old = updater.check_update.is_success;
+    //     if (auto_update && get_config().auto_update_) updater.update;
     // }
 }
 
-    // 写入磁盘
+// 写入磁盘
 void core::write_to_disk(){
     get_storage().save();
 }
