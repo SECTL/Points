@@ -1,6 +1,8 @@
 module;
 #include <vector>
 #include <string>
+#include <optional>
+#include <cstdint>
 
 export module business.logic;               // 模块声明
 
@@ -9,6 +11,13 @@ import storage.data;                        // 导入存储模块
 export struct Result {
     bool is_success;
     std::string message;
+};
+export struct Version {
+    int major;
+    int minor;
+    int patch;
+
+    bool is_larger_than(const Version& other) const;
 };
 
 //----------------------
@@ -22,10 +31,10 @@ export namespace core
     public:
         StudentBusiness();
         const std::vector<points::StudentData>& all();
-        std::optional<StudentData> find(std::uint32_t id);
+        std::optional<points::StudentData> find(std::uint32_t id);
         Result modify(const points::StudentData& student); // 不允许修改积分
         //-----
-        std::vector<pthreadlocinfo::StudentData> get_ranking();
+        std::vector<points::StudentData> get_ranking();
         Result apply_rule(const std::vector<std::uint32_t>& student_ids, const std::uint32_t& rule_id);
         Result redeem_gift(const std::vector<std::uint32_t>& student_ids, const std::uint32_t& gift_id);
     };
@@ -37,7 +46,7 @@ export namespace core
     public:
         RuleBusiness();
         const std::vector<points::RuleData>& all();
-        std::optional<RuleData> find(std::uint32_t id);
+        std::optional<points::RuleData> find(std::uint32_t id);
         Result modify(const points::RuleData& rule);
     };
 
@@ -48,7 +57,7 @@ export namespace core
     public:
         GiftBusiness();
         const std::vector<points::GiftData>& all();
-        std::optional<GiftData> find(std::uint32_t id);
+        std::optional<points::GiftData> find(std::uint32_t id);
         Result modify(const points::GiftData& gift);
     };
     
@@ -57,7 +66,16 @@ export namespace core
         RuleBusiness rules;
         GiftBusiness gifts;
     };
-    Entity_Provider& business();
+    
+    Business_Provider& business();
+
+    // class Updater{
+    // private:
+    //     Version current_version_;
+    // public:
+    //     Result check_for_update();
+    //     bool update();
+    // }
     
     // 初始化
     void init();
