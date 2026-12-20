@@ -1,144 +1,229 @@
-module business.logic;
+module;
+#include <vector>
+#include <string>
+#include <optional>
+#include <cstdint>
+
 #include <algorithm>
+
+module business.logic;
 import storage.data;
 
-
-// 注：未完工。下一步计划：使用模板简化代码。
-namespace core {
-    // points::DataStorage storage{"default"};
-    points::DataStorage& get_storage() {
-        static points::DataStorage storage{"default"};
+namespace{
+    points::DataStorage& get_storage(){
+        static points::DataStorage storage;
         return storage;
     }
+}
 
-    Result init() {
-        get_storage();
-        // 留着写其他东西，比如检查是否重制积分变化值。
-        return {.is_success = true, .message = "初始化成功"};
+// ---- class StudentBusiness ----
+void core::StudentBusiness::rebuild_cache(){
+    cache_ = get_storage().students().all();
+
+    ranking_cache_ = cache_;
+    std::sort(ranking_cache_.begin(), ranking_cache_.end(), [](const points::StudentData& a, const points::StudentData& b){
+        return a.score > b.score;
+    });
+
+    is_dirty_ = false;
+}
+
+core::StudentBusiness::StudentBusiness(){
+    rebuild_cache();
+}
+
+const std::vector<points::StudentData>& core::StudentBusiness::all(){
+    if(is_dirty_) rebuild_cache();
+    return cache_;
+};
+
+std::optional<points::StudentData> core::StudentBusiness::find(std::uint32_t id){ return get_storage().students().find(id); }
+
+Result core::StudentBusiness::modify(const points::StudentData& student){ // 不允许修改积分
+    auto student_id = student.id;
+    auto student_opt = business().students.find(student_id);
+    if(!student_opt.has_value())return {false, "成员不存在"};
+
+    auto& student_data = student_opt.value();
+    if(student.score != student_data.score ||
+        student.old_score != student_data.old_score ||
+        student.rank != student_data.rank ||
+        student.old_rank != student_data.old_rank)
+        {
+        return {false, "此处不允许修改积分，请联系开发者。"};
     }
-    
-    void write_to_disk() {
-        get_storage().save();
+    bool is_success = get_storage().students().update(student_id, student);
+    if(is_success){
+        is_dirty_ = true;
+        core::write_to_disk();
+        return {is_success, "成员信息修改成功"};
+    }
+    return {false, "成员信息修改失败"};
+}
+
+std::vector<points::StudentData> core::StudentBusiness::get_ranking(){
+    if(is_dirty_) rebuild_cache();
+    return ranking_cache_;
+}
+
+Result core::StudentBusiness::apply_rule(
+    const std::vector<std::uint32_t>& student_ids, 
+    const std::uint32_t& rule_id)
+    {
+    auto rule_opt = business().rules.find(rule_id);
+    if(!rule_opt.has_value()) return {false, "规则不存在"};
+    auto& rule = rule_opt.value();
+
+    std::string students_not_found;// 记录的不存在学生ID
+    std::string students_failed;// 记录失败的学生ID
+    bool any_updated = false;
+
+    for(auto& student_id : student_ids){
+        auto student_opt = get_storage().students().find(student_id);
+        if(!student_opt.has_value()){
+            students_not_found += std::to_string(student_id) + " ";
+            continue;
+        }
+        else{
+            auto& student = student_opt.value();
+            student.score += rule.delta;
+            bool is_success = get_storage().students().update(student_id, student);
+            if(!is_success) students_failed += std::to_string(student_id) + " ";
+            any_updated = true;
+        }
     }
 
-    class Ranking{
-        private:
-            bool is_dirty = true;
-            std::optional<std::vector<points::StudentData>> cache;
-            bool rebuild_cache() {
-                if (!is_dirty) return true;
-                auto all_students = get_storage().students().all();
-                std::sort(all_students.begin(), all_students.end(),
-                    [](const points::StudentData& a, const points::StudentData& b) {
-                        if (a.score != b.score) return a.score > b.score;
-                        return a.id < b.id;
-                    });
-                cache = all_students;
-                is_dirty = false;
-                return true;
-            }
-        public:
-            const std::vector<points::StudentData>& get() {
-                rebuild_cache();
-                return *cache;
-            }
+    if (any_updated) {
+        is_dirty_ = true;
+        core::write_to_disk();
     }
+    if (students_not_found.empty() && students_failed.empty()) {
+        return {true, "规则应用成功"};
+    }
+    return {false, "规则应用失败，不存在的学生ID：" + students_not_found + "，更新失败的学生ID：" + students_failed};
+}
+
+Result core::StudentBusiness::redeem_gift(const std::vector<std::uint32_t>& student_ids, const std::uint32_t& gift_id){
+    auto gift_opt = business().gifts.find(gift_id);
+    if(!gift_opt.has_value()) return {false, "礼品不存在"};
+    auto& gift = gift_opt.value();
+
+    std::string students_not_found;// 记录的不存在学生ID
+    std::string students_failed;// 记录失败的学生ID
+    bool any_updated = false;
     
-    namespace student {
-        std::vector<points::StudentData> get_all() {
-            return get_storage().students().all();
+    for(auto& student_id : student_ids){
+        auto student_opt = get_storage().students().find(student_id);
+        if(!student_opt.has_value()){
+            students_not_found += std::to_string(student_id) + " ";
+            continue;
         }
-        
-        // std::vector<points::StudentData> get_ranking() {
-        //     auto all_students = get_storage().students().all();
-        //     std::sort(all_students.begin(), all_students.end(),
-        //         [](const points::StudentData& a, const points::StudentData& b) {
-        //             if (a.score != b.score) return a.score > b.score;
-        //             return a.id < b.id;
-        //         });
-        //     return all_students;
-        // }
-        
-        Result modify(const points::StudentData &new_student) {
-            if (get_storage().students().find(new_student.id) == std::nullopt) {
-                return {.is_success = false, .message = "请求修改的成员不存在。"};
-            }
-            if (get_storage().students().update(new_student.id, new_student)) {
-                return {.is_success = true, .message = "修改成员信息成功。"};
-            } else {
-                return {.is_success = false, .message = "修改成员信息失败。"};
-            }
+        else{
+            auto& student = student_opt.value();
+            student.score -= gift.delta;
+            bool is_success = get_storage().students().update(student_id, student);
+            if(!is_success) students_failed += std::to_string(student_id) + " ";
+            any_updated = true;
         }
     }
     
-    namespace rule{
-        std::vector<points::RuleData>& get_all() {
-            return get_storage().rules().all();
-        }
-        
-        Result modify(const points::RuleData &new_rule) {
-            if (get_storage().rules().find(new_rule.id) == std::nullopt) {
-                return {.is_success = false, .message = "请求修改的规则不存在。"};
-            }
-            if (get_storage().rules().update(new_rule.id, new_rule)) {
-                return {.is_success = true, .message = "修改规则信息成功。"};
-            } else {
-                return {.is_success = false, .message = "修改规则信息失败。"};
-            }
-        }
+    if (any_updated) {
+        is_dirty_ = true;
+        core::write_to_disk();
     }
-    
-    namespace gift {
-        std::vector<points::GiftData>& get_all() {
-            return get_storage().gifts().all();
-        }
-        
-        Result modify(const points::GiftData &new_gift) {
-            if (get_storage().gifts().find(new_gift.id) == std::nullopt) {
-                return {.is_success = false, .message = "请求修改的礼物不存在。"};
-            }
-            if (get_storage().gifts().update(new_gift.id, new_gift)) {
-                return {.is_success = true, .message = "修改礼物信息成功。"};
-            } else {
-                return {.is_success = false, .message = "修改礼物信息失败。"};
-            }
-        }
+    if (students_not_found.empty() && students_failed.empty()) {
+        return {true, "礼品兑换成功"};
     }
-    
-    namespace score{
-        Result apply_rule(const std::vector<uint32_t>& student_ids, const uint32_t& rule_id) { 
-            auto rule_opt = get_storage().rules().find(rule_id);
-            if(!rule_opt) return{false, "请求应用的规则不存在。"};
-            const auto& rule_data = *rule_opt;
-            const auto& delta = rule_data.delta;
-            std::string message_supplement;
-            for(const auto& id : student_ids){
-                auto student_opt = get_storage().students().find(id);
-                if([[unlikely]] !student_opt) {
-                    message_supplement += std::format("；成员{}不存在，已跳过", id);
-                    continue;
-                }
-                auto student_data = *student_opt;
-                student_data.score += delta;
-                get_storage().students().update(id, student_data);
-            }
-            return {true, std::format("应用规则成功{}。", message_supplement)};
-        }
+    return {false, "礼品兑换失败，不存在的学生ID：" + students_not_found + "，更新失败的学生ID：" + students_failed};
+} // Result redeem_gift
+
+
+// ---- class RuleBusiness ----
+void core::RuleBusiness::rebuild_cache(){
+    cache_ = get_storage().rules().all();
+    is_dirty_ = false;
+}
+
+core::RuleBusiness::RuleBusiness(){
+    rebuild_cache();
+}
+const std::vector<points::RuleData>& core::RuleBusiness::all(){
+    if(is_dirty_) rebuild_cache();
+    return cache_;
+}
+
+std::optional<points::RuleData> core::RuleBusiness::find(std::uint32_t id){ return get_storage().rules().find(id); }
+
+Result core::RuleBusiness::modify(const points::RuleData& rule){
+    auto rule_id = rule.id;
+    auto rule_opt = business().rules.find(rule_id);
+    if(!rule_opt.has_value())return {false, "规则不存在"};
+
+    bool is_success = get_storage().rules().update(rule_id, rule);
+    if(is_success){
+        is_dirty_ = true;
+        core::write_to_disk();
+        return {is_success, "规则修改成功"};
     }
+    return {false, "规则修改失败"};
+}
+
+
+// ---- class GiftBusiness ----
+void core::GiftBusiness::rebuild_cache(){
+    cache_ = get_storage().gifts().all();
+    is_dirty_ = false;
+}
+
+core::GiftBusiness::GiftBusiness(){
+    rebuild_cache();
+} 
+
+const std::vector<points::GiftData>& core::GiftBusiness::all(){
+    if(is_dirty_) rebuild_cache();
+    return cache_;
+}
+
+std::optional<points::GiftData> core::GiftBusiness::find(std::uint32_t id){ return get_storage().gifts().find(id); }
+
+Result core::GiftBusiness::modify(const points::GiftData& gift){
+    auto gift_id = gift.id;
+    auto gift_opt = business().gifts.find(gift_id);
+    if(!gift_opt.has_value())return {false, "礼品不存在"};
+
+    bool is_success = get_storage().gifts().update(gift_id, gift);
+    if(is_success){
+        is_dirty_ = true;
+        core::write_to_disk();
+        return {is_success, "礼品修改成功"};
+    }
+    return {false, "礼品修改失败"};
+}
+//---- endof class GiftBusiness ----
     
-    namespace auth {
-        uint64_t hash_password(const std::string& str) {
-            uint64_t hash = 5381;
-            for (char c : str) {
-                hash = ((hash << 5) + hash) + static_cast<unsigned char>(c);
-            }
-            return hash;
-        }
-        bool is_pw_correct(const std::string& input) {
-            // 请在完成设置功能后取消下面代码的注释
-            // auto password_hash = hash_password(input);
-            // return (password_hash = config.password_hash)
-            return true;
-        }
-    }// namespace auth
-} // namespace core
+core::Business_Provider& business(){
+    static core::Business_Provider instance;
+    return instance;
+}
+
+// core::Updater::check_for_update(){
+//     // 检查更新逻辑
+//     return {true, "检查更新成功"};
+// }
+
+void core::init(){
+    get_storage();
+    business();
+    // Updater updater;
+    // get_config();
+    // if business().students.renew_old_score();
+    // if (get_config().auto_check_update_) {  // bool
+    //     bool is_old = updater.check_update.is_success;
+    //     if (auto_update && get_config().auto_update_) updater.update;
+    // }
+}
+
+// 写入磁盘
+void core::write_to_disk(){
+    get_storage().save();
+}
