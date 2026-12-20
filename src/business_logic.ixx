@@ -32,6 +32,7 @@ export namespace core
         StudentBusiness();
         const std::vector<points::StudentData>& all();
         std::optional<points::StudentData> find(std::uint32_t id);
+        std::uint32_t create(const StudentData &data) { return get_storage().students().create(data); }
         Result modify(const points::StudentData& student); // 不允许修改积分
         //-----
         std::vector<points::StudentData> get_ranking();
@@ -47,6 +48,7 @@ export namespace core
         RuleBusiness();
         const std::vector<points::RuleData>& all();
         std::optional<points::RuleData> find(std::uint32_t id);
+        std::uint32_t create(const RuleData &data) { return get_storage().rules().create(data); }
         Result modify(const points::RuleData& rule);
     };
 
@@ -58,6 +60,7 @@ export namespace core
         GiftBusiness();
         const std::vector<points::GiftData>& all();
         std::optional<points::GiftData> find(std::uint32_t id);
+        std::uint32_t create(const GiftData &data) { return get_storage().gifts().create(data); }
         Result modify(const points::GiftData& gift);
     };
     
